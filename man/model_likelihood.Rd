@@ -16,7 +16,9 @@ model_likelihood(
   age_groups = NULL,
   n_particles = 200,
   dt = 0.25,
-  n_threads = 1
+  n_threads = 1,
+  save_state = FALSE,
+  save_trajectories = FALSE
 )
 }
 \arguments{
@@ -43,6 +45,13 @@ data.frame.}
 
 \item{n_particles, dt, n_threads}{Particle filter settings for
 \code{type = "stochastic"}.}
+
+\item{save_state, save_trajectories}{Passed to
+\code{\link[dust2:dust_likelihood_monty]{dust2::dust_likelihood_monty()}}: save each sample's state at the end of
+the data (from one particle, for the particle filter), e.g. to project
+onwards with \code{run_model(state = )}, and its trajectories at the data
+times (\code{TRUE}, or names of states such as \code{"inc_hosp_week"}). They
+appear in the samples' \code{observations}.}
 }
 \value{
 An object of class \code{seirstrata_likelihood}, with

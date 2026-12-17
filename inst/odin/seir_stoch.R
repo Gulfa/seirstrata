@@ -69,6 +69,16 @@ beta_t_value <- parameter()
 dim(beta_t_time, beta_t_value) <- n_beta_t
 beta_t <- interpolate(beta_t_time, beta_t_value, "linear")
 
+# Random walk on log transmission (stochastic model only): log_beta_rw moves
+# by Normal(0, beta_rw_sd * sqrt(dt)) each step from beta_rw_start on, so
+# beta_rw_sd is the sd of its change per day. It multiplies beta for everyone
+# by exp(log_beta_rw), on top of beta_t. The state is kept per group (all
+# equal) so that it has the shape of the other states.
+beta_rw_sd    <- parameter(0)
+beta_rw_start <- parameter(0)
+beta_rw_step <- if (beta_rw_sd > 0 && time >= beta_rw_start)
+  Normal(0, beta_rw_sd * sqrt(dt)) else 0
+
 # Vaccination over time: doses per day given to each group
 n_vacc_time      <- parameter(type = "integer", constant = TRUE)
 vacc_time        <- parameter()
@@ -90,7 +100,7 @@ dim(prev) <- n_group
 contact_prev[, ] <- contact[i, j] * min(beta_mult[i], beta_mult[j]) * prev[j]
 dim(contact_prev) <- c(n_group, n_group)
 
-lambda[] <- beta * beta_t * sum(contact_prev[i, ])
+lambda[] <- beta * beta_t * exp(log_beta_rw[1]) * sum(contact_prev[i, ])
 dim(lambda) <- n_group
 
 ## ---- Vaccination ----------------------------------------------------------
@@ -170,7 +180,9 @@ initial(cum_doses[]) <- 0
 initial(inc_doses[], zero_every = 1) <- 0
 # Weekly admissions (see seir_ode.R)
 initial(inc_hosp_week[], zero_every = 7) <- 0
-dim(R, cum_doses, inc_doses, inc_hosp_week) <- n_group
+# Random walk on log transmission (see above), the same value in every group
+initial(log_beta_rw[]) <- 0
+dim(R, cum_doses, inc_doses, inc_hosp_week, log_beta_rw) <- n_group
 
 update(S[, ]) <- S[i, j] - n_S_out[i, j] + n_S_down[i, j] + n_S_vacc_in[i, j] +
   n_S_R_in[i, j]
@@ -189,6 +201,7 @@ update(inc_deaths_comm[, ]) <- inc_deaths_comm[i, j] + n_ID[i, j]
 update(cum_doses[]) <- cum_doses[i] + vacc_total[i] + n_R_vacc[i]
 update(inc_doses[]) <- inc_doses[i] + vacc_total[i] + n_R_vacc[i]
 update(inc_hosp_week[]) <- inc_hosp_week[i] + sum(n_IH[i, ])
+update(log_beta_rw[]) <- log_beta_rw[i] + beta_rw_step
 
 ## ---- Comparison to data (used only when fitting) --------------------------
 n_obs  <- parameter(type = "integer", constant = TRUE)

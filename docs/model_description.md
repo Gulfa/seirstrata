@@ -71,6 +71,12 @@ build_model(..., beta_t = data.frame(time = c(0, 89, 90, 105, 106),
 - **It combines with the targeted contact multipliers** from `beta_schedule`: transmission between $g$ and $h$ is scaled by $b(t) \min(m_g, m_h)$. Scenarios that set `beta_schedule` therefore keep the fitted seasonality.
 - **`R0` does not include `beta_t`.** It is the reproduction number at $b = 1$, so R0 values are comparable between seasons whatever the multiplier is on the start day. `R_eff(model, time)` includes $b(\text{time})$.
 
+### Random walk on transmission (stochastic model)
+
+`beta_rw_sd` (default 0) adds a random walk on log transmission to the stochastic model: from day `beta_rw_start` on, $\beta$ is multiplied by $e^{w(t)}$ on top of $b(t)$, where $w(0) = 0$ and $w$ changes by $\mathcal{N}(0, \sigma_{rw}^2\,\Delta t)$ each time step. $\sigma_{rw}$ is the sd of the change per day, so after $d$ days the sd of $w$ is $\sigma_{rw}\sqrt{d}$. The walk is the state `log_beta_rw`, kept per group with the same value in every group so that it has the shape of the other states.
+
+It is meant for fitting with a particle filter: transmission can drift to follow the data instead of being fixed by R0 and $b(t)$. The deterministic model takes the parameters but ignores them (`log_beta_rw` stays 0), and `R0` and `R_eff()` do not include the walk.
+
 ### Combining age and region mixing
 
 $$

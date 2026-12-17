@@ -206,6 +206,12 @@ model_pars <- function(model, overrides = list()) {
 #'   data.frame.
 #' @param n_particles,dt,n_threads Particle filter settings for
 #'   `type = "stochastic"`.
+#' @param save_state,save_trajectories Passed to
+#'   [dust2::dust_likelihood_monty()]: save each sample's state at the end of
+#'   the data (from one particle, for the particle filter), e.g. to project
+#'   onwards with `run_model(state = )`, and its trajectories at the data
+#'   times (`TRUE`, or names of states such as `"inc_hosp_week"`). They
+#'   appear in the samples' `observations`.
 #'
 #' @return An object of class `seirstrata_likelihood`, with
 #'   * `likelihood`: the monty model;
@@ -220,7 +226,8 @@ model_likelihood <- function(model, data, pars, process = NULL, initial = NULL,
                              type = c("deterministic", "stochastic"),
                              nb_size = 10, period = c("week", "day"),
                              age_groups = NULL, n_particles = 200, dt = 0.25,
-                             n_threads = 1) {
+                             n_threads = 1, save_state = FALSE,
+                             save_trajectories = FALSE) {
   if (!inherits(model, "seirstrata_model")) {
     stop("'model' must be created with build_model()")
   }
@@ -285,7 +292,10 @@ model_likelihood <- function(model, data, pars, process = NULL, initial = NULL,
                                         n_particles = n_particles, dt = dt,
                                         n_threads = n_threads)
   }
-  structure(list(likelihood = dust2::dust_likelihood_monty(filter, packer),
+  likelihood <- dust2::dust_likelihood_monty(
+    filter, packer, save_state = save_state,
+    save_trajectories = save_trajectories)
+  structure(list(likelihood = likelihood,
                  packer = packer, filter = filter, data = data, model = model,
                  pars = pars, type = type,
                  sets = setdiff(c(intersect(pars, names(full)), set_by_process),

@@ -112,6 +112,15 @@
 #'   last knot it keeps the last value: [run_model()] warns when a run goes
 #'   beyond the end of a daily vector. `R0` does not include `beta_t`;
 #'   `R_eff(model, time)` does.
+#' @param beta_rw_sd,beta_rw_start A random walk on log transmission, in
+#'   the stochastic model only: from day `beta_rw_start` on, `beta` is
+#'   multiplied by `exp(w(t))`, where `w` starts at 0 and changes by
+#'   `Normal(0, beta_rw_sd * sqrt(dt))` each time step (so `beta_rw_sd` is the
+#'   sd of its change per day). The walk is the state `log_beta_rw` (the same
+#'   value in every group). Default 0: no walk. The deterministic model takes
+#'   the parameters but ignores them; `R0` and `R_eff()` do not include the
+#'   walk. Fitted with a particle filter, it lets transmission drift to
+#'   follow the data.
 #'
 #' @return An object of class `seirstrata_model`.
 #' @export
@@ -155,8 +164,12 @@ build_model <- function(N,
                         beta_schedule = NULL,
                         mixing_schedule = NULL,
                         vacc_schedule = NULL,
-                        beta_t = NULL) {
+                        beta_t = NULL,
+                        beta_rw_sd = 0,
+                        beta_rw_start = 0) {
   args <- as.list(environment())
+  check_range(beta_rw_sd, "beta_rw_sd")
+  check_range(beta_rw_start, "beta_rw_start")
 
   pop <- parse_population(N)
   N <- pop$N
@@ -299,6 +312,8 @@ build_model <- function(N,
     n_vacc_time = length(vacc$time),
     vacc_time = vacc$time,
     vacc_doses_value = vacc$value,
+    beta_rw_sd = beta_rw_sd,
+    beta_rw_start = beta_rw_start,
     # Observation model, only used when fitting (the likelihood replaces these)
     n_obs = 1L,
     obs_map = matrix(1, 1, n_group),

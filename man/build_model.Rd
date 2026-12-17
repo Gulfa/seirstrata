@@ -34,7 +34,9 @@ build_model(
   beta_schedule = NULL,
   mixing_schedule = NULL,
   vacc_schedule = NULL,
-  beta_t = NULL
+  beta_t = NULL,
+  beta_rw_sd = 0,
+  beta_rw_start = 0
 )
 }
 \arguments{
@@ -134,6 +136,16 @@ because daily steps make the ODE solver several times slower.) After the
 last knot it keeps the last value: \code{\link[=run_model]{run_model()}} warns when a run goes
 beyond the end of a daily vector. \code{R0} does not include \code{beta_t};
 \code{R_eff(model, time)} does.}
+
+\item{beta_rw_sd, beta_rw_start}{A random walk on log transmission, in
+the stochastic model only: from day \code{beta_rw_start} on, \code{beta} is
+multiplied by \code{exp(w(t))}, where \code{w} starts at 0 and changes by
+\code{Normal(0, beta_rw_sd * sqrt(dt))} each time step (so \code{beta_rw_sd} is the
+sd of its change per day). The walk is the state \code{log_beta_rw} (the same
+value in every group). Default 0: no walk. The deterministic model takes
+the parameters but ignores them; \code{R0} and \code{R_eff()} do not include the
+walk. Fitted with a particle filter, it lets transmission drift to
+follow the data.}
 }
 \value{
 An object of class \code{seirstrata_model}.

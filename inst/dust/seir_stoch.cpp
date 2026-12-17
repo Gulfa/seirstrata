@@ -32,6 +32,8 @@
 // [[dust2::parameter(beta_mult_value, type = "real_type", rank = 2, required = TRUE, constant = FALSE)]]
 // [[dust2::parameter(beta_t_time, type = "real_type", rank = 1, required = TRUE, constant = FALSE)]]
 // [[dust2::parameter(beta_t_value, type = "real_type", rank = 1, required = TRUE, constant = FALSE)]]
+// [[dust2::parameter(beta_rw_sd, type = "real_type", rank = 0, required = FALSE, constant = FALSE)]]
+// [[dust2::parameter(beta_rw_start, type = "real_type", rank = 0, required = FALSE, constant = FALSE)]]
 // [[dust2::parameter(n_vacc_time, type = "int", rank = 0, required = TRUE, constant = TRUE)]]
 // [[dust2::parameter(vacc_time, type = "real_type", rank = 1, required = TRUE, constant = FALSE)]]
 // [[dust2::parameter(vacc_doses_value, type = "real_type", rank = 2, required = TRUE, constant = FALSE)]]
@@ -50,7 +52,7 @@ public:
         dust2::packing state;
       } packing;
       struct {
-        std::array<size_t, 16> state;
+        std::array<size_t, 17> state;
       } offset;
     } odin;
     struct dim_type {
@@ -97,6 +99,8 @@ public:
     real_type sigma;
     real_type gamma;
     int n_contact_time;
+    real_type beta_rw_sd;
+    real_type beta_rw_start;
     int n_vacc_time;
     int n_obs;
     real_type nb_size;
@@ -190,6 +194,8 @@ public:
     const real_type sigma = dust2::r::read_real(parameters, "sigma");
     const real_type gamma = dust2::r::read_real(parameters, "gamma");
     const int n_contact_time = dust2::r::read_int(parameters, "n_contact_time");
+    const real_type beta_rw_sd = dust2::r::read_real(parameters, "beta_rw_sd", 0);
+    const real_type beta_rw_start = dust2::r::read_real(parameters, "beta_rw_start", 0);
     const int n_vacc_time = dust2::r::read_int(parameters, "n_vacc_time");
     const int n_obs = dust2::r::read_int(parameters, "n_obs");
     const real_type nb_size = dust2::r::read_real(parameters, "nb_size");
@@ -303,10 +309,11 @@ public:
       {"R", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())},
       {"cum_doses", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())},
       {"inc_doses", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())},
-      {"inc_hosp_week", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())}
+      {"inc_hosp_week", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())},
+      {"log_beta_rw", std::vector<size_t>(dim.R.dim.begin(), dim.R.dim.end())}
     };
     odin.packing.state.copy_offset(odin.offset.state.begin());
-    return shared_state{odin, dim, n_group, n_imm, n_beta_time, n_beta_t, beta, sigma, gamma, n_contact_time, n_vacc_time, n_obs, nb_size, obs_weekly, contact_time, contact_value, sus, trans, p_hosp, p_death_comm, p_death_hosp, waning_rate, dur_hosp, waning_rate_R, vacc_from, vacc_to, R_to, S_ini, E_ini, I_ini, R_ini, beta_time, beta_mult_value, beta_t_time, beta_t_value, vacc_time, vacc_doses_value, obs_map, interpolate_contact, interpolate_beta_mult, interpolate_beta_t, interpolate_vacc_doses, rate_SW};
+    return shared_state{odin, dim, n_group, n_imm, n_beta_time, n_beta_t, beta, sigma, gamma, n_contact_time, beta_rw_sd, beta_rw_start, n_vacc_time, n_obs, nb_size, obs_weekly, contact_time, contact_value, sus, trans, p_hosp, p_death_comm, p_death_hosp, waning_rate, dur_hosp, waning_rate_R, vacc_from, vacc_to, R_to, S_ini, E_ini, I_ini, R_ini, beta_time, beta_mult_value, beta_t_time, beta_t_value, vacc_time, vacc_doses_value, obs_map, interpolate_contact, interpolate_beta_mult, interpolate_beta_t, interpolate_vacc_doses, rate_SW};
   }
   static internal_state build_internal(const shared_state& shared) {
     std::vector<real_type> N(shared.dim.N.size);
@@ -361,6 +368,8 @@ public:
     shared.beta = dust2::r::read_real(parameters, "beta", shared.beta);
     shared.sigma = dust2::r::read_real(parameters, "sigma", shared.sigma);
     shared.gamma = dust2::r::read_real(parameters, "gamma", shared.gamma);
+    shared.beta_rw_sd = dust2::r::read_real(parameters, "beta_rw_sd", shared.beta_rw_sd);
+    shared.beta_rw_start = dust2::r::read_real(parameters, "beta_rw_start", shared.beta_rw_start);
     shared.nb_size = dust2::r::read_real(parameters, "nb_size", shared.nb_size);
     shared.obs_weekly = dust2::r::read_real(parameters, "obs_weekly", shared.obs_weekly);
     dust2::r::read_real_array(parameters, shared.dim.contact_time, shared.contact_time.data(), "contact_time", false);
@@ -472,6 +481,9 @@ public:
     for (size_t i = 1; i <= shared.dim.R.size; ++i) {
       state[i - 1 + shared.odin.offset.state[15]] = 0;
     }
+    for (size_t i = 1; i <= shared.dim.R.size; ++i) {
+      state[i - 1 + shared.odin.offset.state[16]] = 0;
+    }
   }
   static void update(real_type time, real_type dt, const real_type* state, const shared_state& shared, internal_state& internal, rng_state_type& rng_state, real_type* state_next) {
     const auto * S = state + 0;
@@ -490,6 +502,8 @@ public:
     const auto * cum_doses = state + shared.odin.offset.state[13];
     const auto * inc_doses = state + shared.odin.offset.state[14];
     const auto * inc_hosp_week = state + shared.odin.offset.state[15];
+    const auto * log_beta_rw = state + shared.odin.offset.state[16];
+    const real_type beta_rw_step = (shared.beta_rw_sd > 0 && time >= shared.beta_rw_start ? monty::random::normal<real_type>(rng_state, 0, shared.beta_rw_sd * monty::math::sqrt<real_type>(dt)) : 0);
     const real_type p_EI = 1 - monty::math::exp<real_type>(-shared.sigma * dt);
     const real_type p_I_out = 1 - monty::math::exp<real_type>(-shared.gamma * dt);
     for (size_t i = 1; i <= shared.dim.N.size; ++i) {
@@ -562,7 +576,7 @@ public:
       }
     }
     for (size_t i = 1; i <= shared.dim.lambda.size; ++i) {
-      internal.lambda[i - 1] = shared.beta * beta_t * dust2::array::sum<real_type>(internal.contact_prev.data(), shared.dim.contact_prev, {i - 1, i - 1}, {0, shared.dim.contact_prev.dim[1] - 1});
+      internal.lambda[i - 1] = shared.beta * beta_t * monty::math::exp<real_type>(log_beta_rw[0]) * dust2::array::sum<real_type>(internal.contact_prev.data(), shared.dim.contact_prev, {i - 1, i - 1}, {0, shared.dim.contact_prev.dim[1] - 1});
     }
     for (size_t i = 1; i <= shared.dim.rate_SE.dim[0]; ++i) {
       for (size_t j = 1; j <= shared.dim.rate_SE.dim[1]; ++j) {
@@ -718,6 +732,9 @@ public:
     }
     for (size_t i = 1; i <= shared.dim.R.size; ++i) {
       state_next[i - 1 + shared.odin.offset.state[15]] = inc_hosp_week[i - 1] + dust2::array::sum<real_type>(internal.n_IH.data(), shared.dim.n_S_out, {i - 1, i - 1}, {0, shared.dim.n_S_out.dim[1] - 1});
+    }
+    for (size_t i = 1; i <= shared.dim.R.size; ++i) {
+      state_next[i - 1 + shared.odin.offset.state[16]] = log_beta_rw[i - 1] + beta_rw_step;
     }
   }
   static auto zero_every(const shared_state& shared) {

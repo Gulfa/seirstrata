@@ -96,6 +96,12 @@ beta_t_value <- parameter()
 dim(beta_t_time, beta_t_value) <- n_beta_t
 beta_t <- interpolate(beta_t_time, beta_t_value, "linear")
 
+# Random walk on log transmission: stochastic model only (see seir_stoch.R).
+# Here log_beta_rw stays at its initial value 0; the parameters are kept so
+# that both versions take the same parameters.
+beta_rw_sd    <- parameter(0)
+beta_rw_start <- parameter(0)
+
 # Vaccination over time: doses per day given to each group, linear between
 # knots (built in R from vacc_schedule: each change of the schedule is a
 # one-day ramp, so totals are exact and the solver is not slowed by steps).
@@ -120,7 +126,7 @@ dim(prev) <- n_group
 contact_prev[, ] <- contact[i, j] * min(beta_mult[i], beta_mult[j]) * prev[j]
 dim(contact_prev) <- c(n_group, n_group)
 
-lambda[] <- beta * beta_t * sum(contact_prev[i, ])
+lambda[] <- beta * beta_t * exp(log_beta_rw[1]) * sum(contact_prev[i, ])
 dim(lambda) <- n_group
 
 ## ---- Vaccination ----------------------------------------------------------
@@ -186,7 +192,9 @@ initial(inc_doses[], zero_every = 1) <- 0
 # Weekly admissions: flow during (t - 7, t] at t = 7, 14, ...; model day 0 is
 # the first day of a reporting week
 initial(inc_hosp_week[], zero_every = 7) <- 0
-dim(R, cum_doses, inc_doses, inc_hosp_week) <- n_group
+# Random walk on log transmission (see above), the same value in every group
+initial(log_beta_rw[]) <- 0
+dim(R, cum_doses, inc_doses, inc_hosp_week, log_beta_rw) <- n_group
 
 deriv(S[, ]) <- -n_SE[i, j] - n_S_wane[i, j] - n_SV[i, j] + n_S_down[i, j] +
   n_S_vacc_in[i, j] + n_S_R_in[i, j]
@@ -205,6 +213,8 @@ deriv(inc_deaths_comm[, ]) <- n_ID[i, j]
 deriv(cum_doses[]) <- sum(n_SV[i, ]) + n_R_vacc[i]
 deriv(inc_doses[]) <- sum(n_SV[i, ]) + n_R_vacc[i]
 deriv(inc_hosp_week[]) <- sum(n_IH[i, ])
+# (0: the parameters only appear here so that odin keeps them)
+deriv(log_beta_rw[]) <- 0 * (beta_rw_sd + beta_rw_start)
 
 ## ---- Comparison to data (used only when fitting) --------------------------
 # Observed hospital admissions (daily or weekly), as n_obs series.
